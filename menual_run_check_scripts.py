@@ -15,7 +15,7 @@ scripts = [
     #"scripts/cleanup_ppo_all.py",
     #"scripts/generate_pdf.py",
     #"scripts/dayliMassage.py",
-    "scripts/check.py"
+    "scripts/train_signal.py"
 ]
 
 for script in scripts:
