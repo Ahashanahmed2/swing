@@ -39,7 +39,20 @@ def load_prices(path):
     df = df.dropna()
     df = df[(df[["open", "high", "low", "close", "volume"]] > 0).all(axis=1)]
     df = df.drop_duplicates(["symbol", "date"], keep="last")
-    return df.sort_values(["symbol", "date"]).reset_index(drop=True)
+    df = df.sort_values(["symbol", "date"]).reset_index(drop=True)
+    return drop_copied_days(df)
+
+
+def drop_copied_days(df):
+    """A day where most rows repeat the symbol's previous row is a holiday copy."""
+    cols = ["open", "high", "low", "close", "volume"]
+    same = (df[cols] == df.groupby("symbol", sort=False)[cols].shift(1)).all(axis=1)
+    share = same.groupby(df["date"]).mean()
+    bad = share[share > 0.8].index
+    if len(bad):
+        names = ", ".join(f"{d:%Y-%m-%d (%a)}" for d in bad[-10:])
+        print(f"Removed {len(bad)} copied (non-trading) days; latest: {names}")
+    return df[~df["date"].isin(bad)].reset_index(drop=True)
 
 
 def add_features(df):
