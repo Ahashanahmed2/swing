@@ -20,6 +20,30 @@ def explain(r):
             f"বাজার ৫ দিনে {r.mkt_ret_5:+.1%}")
 
 
+def pick_day(df, min_value, lookback=5):
+    """
+    Latest day with enough usable symbols. A half-saved or odd last day must not
+    stop the pipeline. Prints the counts so the reason is visible in the log.
+    """
+    history = df[["ret_20", "dist_sma50"]].notna().all(axis=1)
+    usable = history & (df["avg_value_20"] >= min_value)
+    t = df.assign(history=history, usable=usable).groupby("date").agg(
+        rows=("symbol", "size"), history=("history", "sum"), usable=("usable", "sum")).tail(25)
+    print("Last days (rows / enough history / also liquid):")
+    print(t.tail(lookback).to_string())
+    need = max(1, 0.5 * t["usable"].median())
+    good = t.tail(lookback)
+    good = good[good["usable"] >= need]
+    if good.empty:
+        raise SystemExit(f"No recent day has enough usable symbols (need {need:.0f}). "
+                         "Check mongodb.csv for the dates above.")
+    day = good.index[-1]
+    if day != t.index[-1]:
+        print(f"WARNING: latest day {t.index[-1]:%Y-%m-%d} is incomplete; "
+              f"signals use {day:%Y-%m-%d}")
+    return day, df[(df["date"] == day) & usable]
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--data", default="./csv/mongodb.csv")
@@ -30,12 +54,9 @@ def main():
     saved = joblib.load(args.model)
     s = saved["settings"]
     df = add_features(load_prices(args.data))
-    last = df["date"].max()
-    # only symbols that traded on the latest day and pass the liquidity filter
-    d = df[(df["date"] == last) & (df["avg_value_20"] >= s["min_value"])]
-    d = d.dropna(subset=["ret_20", "dist_sma50"]).copy()
-    if d.empty:
-        raise SystemExit("No symbol has enough fresh data")
+    # only symbols that traded on that day, have 50 days of history and are liquid
+    last, d = pick_day(df, s["min_value"])
+    d = d.copy()
 
     d["prob"] = saved["model"].predict_proba(d[saved["features"]])[:, 1]
     d = d.sort_values("prob", ascending=False)
