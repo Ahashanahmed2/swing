@@ -33,7 +33,7 @@ def load_prices(path):
     if missing:
         raise SystemExit(f"Missing columns: {missing}")
     df = df[need].copy()
-    df["date"] = pd.to_datetime(df["date"], format="mixed", errors="coerce")
+    df["date"] = pd.to_datetime(df["date"], format="mixed", errors="coerce").dt.normalize()
     for c in need[2:]:
         df[c] = pd.to_numeric(df[c], errors="coerce")
     df = df.dropna()
